@@ -51,10 +51,10 @@ cmake --install "课程设计/build" --prefix "$PWD/课程设计/dist" --compone
 
 `build` 和 `dist` 可以按上述步骤重新生成，因此列入 `.gitignore`。提交源码到 GitHub 时，应包含 `src`、`assets`、`tests`、`CMakeLists.txt` 和说明文件。
 
-如需运行现有规则、AI 和搜索取消检查，在同一仓库根目录执行。
+如需运行规则、AI 和搜索取消检查，在同一仓库根目录执行。取消测试覆盖取消前已完成但尚未领取的结果，以及取消后才返回的结果。悔棋、重开和返回菜单后，主循环只会接收当前请求的结果。
 
 ```powershell
-cmake --build "课程设计/build" --target test_game test_ai test_worker --parallel
+cmake --build "课程设计/build" --target test_game test_ai test_worker test_app --parallel
 ctest --test-dir "课程设计/build" --output-on-failure
 ```
 
