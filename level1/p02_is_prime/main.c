@@ -5,15 +5,18 @@
 #include <stdlib.h>
 #include <string.h>
 
-int is_prime(int number)
+int is_prime(unsigned long long number)
 {
-    if (number < 2) {
-        return 0; /* 1 is not prime. */
+    if (number < 4) {
+        return number >= 2;
+    }
+    if (number % 2 == 0 || number % 3 == 0) {
+        return 0;
     }
 
-    /* Division avoids overflow when checking the square-root limit. */
-    for (int divisor = 2; divisor <= number / divisor; divisor++) {
-        if (number % divisor == 0) {
+    /* Check factors of the form 6k - 1 or 6k + 1. Division avoids overflow. */
+    for (unsigned long long divisor = 5; divisor <= number / divisor; divisor += 6) {
+        if (number % divisor == 0 || number % (divisor + 2) == 0) {
             return 0;
         }
     }
@@ -25,10 +28,10 @@ int main(void)
 {
     char input[128];
     char *end;
-    long value;
+    unsigned long long value;
 
     while (1) {
-        printf("Enter a positive integer (1 to %d): ", INT_MAX);
+        printf("Enter a positive integer (1 to %llu): ", ULLONG_MAX);
         fflush(stdout);
 
         if (fgets(input, sizeof(input), stdin) == NULL) {
@@ -44,26 +47,31 @@ int main(void)
             continue;
         }
 
-        errno = 0;
-        value = strtol(input, &end, 10);
+        const char *start = input;
+        while (isspace((unsigned char)*start)) {
+            start++;
+        }
 
-        if (end != input) {
+        errno = 0;
+        value = strtoull(start, &end, 10);
+
+        /* strtoull also accepts a minus sign. */
+        if (end != start && *start != '-') {
             while (isspace((unsigned char)*end)) {
                 end++;
             }
-            if (errno != ERANGE && *end == '\0' &&
-                value > 0 && value <= INT_MAX) {
+            if (errno != ERANGE && *end == '\0' && value > 0) {
                 break;
-                }
+            }
         }
 
         puts("Invalid input. Please enter a positive integer.");
     }
 
-    if (is_prime((int)value)) {
-        printf("%ld is a prime number.\n", value);
+    if (is_prime(value)) {
+        printf("%llu is a prime number.\n", value);
     } else {
-        printf("%ld is not a prime number.\n", value);
+        printf("%llu is not a prime number.\n", value);
     }
 
     return 0;

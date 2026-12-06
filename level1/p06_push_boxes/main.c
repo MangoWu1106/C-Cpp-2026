@@ -34,7 +34,10 @@ static void initialize_input(void)
     if (GetConsoleMode(input_handle, &original_input_mode)) {
         DWORD mode = original_input_mode &
             ~(ENABLE_LINE_INPUT | ENABLE_ECHO_INPUT | ENABLE_PROCESSED_INPUT);
-        if (atexit(restore_terminal) == 0 && SetConsoleMode(input_handle, mode))
+        /* Deliver arrow keys to ReadFile as terminal escape sequences. */
+        if (atexit(restore_terminal) == 0 &&
+            (SetConsoleMode(input_handle, mode | ENABLE_VIRTUAL_TERMINAL_INPUT) ||
+             SetConsoleMode(input_handle, mode)))
             terminal_input = 1;
     }
 #else
@@ -298,7 +301,7 @@ static void draw(const Game *g, int level, const char *message)
     }
     fputs("@ player | # wall | . floor | A->a, B->b, C->c", stdout);
     end_display_line();
-    fputs("W/A/S/D move | R restart | Q menu | Use English input", stdout);
+    fputs("Arrows/WASD move | R restart | Q menu | Use English input", stdout);
     end_display_line();
     fputs(message, stdout);
     end_display_line();
@@ -328,21 +331,42 @@ static int save_score(const Game *g, int level)
     return ok;
 }
 
-/* Read every command, including multiple letters entered in an IDE console. */
+static int read_input_byte(void)
+{
+#ifdef _WIN32
+    /* Read the actual standard input handle, including IDE/PTY pipes. */
+    unsigned char byte;
+    DWORD count;
+    if (!ReadFile(input_handle, &byte, 1, &count, NULL) || count == 0)
+        return EOF;
+    return byte;
+#else
+    return getchar();
+#endif
+}
+
+/* Terminal arrows use ESC [ or ESC O followed by A, B, C or D. */
 static int read_command(void)
 {
     for (;;) {
-        int ch;
-#ifdef _WIN32
-        /* Read the actual standard input handle, including IDE/PTY pipes. */
-        unsigned char byte;
-        DWORD count;
-        if (!ReadFile(input_handle, &byte, 1, &count, NULL) || count == 0)
-            return EOF;
-        ch = byte;
-#else
-        ch = getchar();
-#endif
+        int ch = read_input_byte();
+        if (ch == '\x1b') {
+            do {
+                ch = read_input_byte();
+            } while (ch == '\x1b');
+            if (ch == '[' || ch == 'O') {
+                do {
+                    ch = read_input_byte();
+                } while (ch >= 0x20 && ch <= 0x3f);  /* Parameters and intermediates. */
+                switch (ch) {
+                    case 'A': return 'w';
+                    case 'B': return 's';
+                    case 'C': return 'd';
+                    case 'D': return 'a';
+                }
+                if (ch >= 0x40 && ch <= 0x7e) continue;  /* Other terminal keys. */
+            }
+        }
         if (ch == EOF || ch == 3 || ch == 4 || ch == 26) return EOF;
         if (isspace((unsigned char)ch)) continue;
         return tolower((unsigned char)ch);
@@ -389,7 +413,7 @@ int main(int argc, char *argv[])
                 case 's': moved = move_player(&game, 1, 0); break;
                 case 'a': moved = move_player(&game, 0, -1); break;
                 case 'd': moved = move_player(&game, 0, 1); break;
-                default: message = "Use W, A, S, D, R or Q (English input)."; continue;
+                default: message = "Use arrows, WASD, R or Q (English input)."; continue;
             }
             message = moved ? "" : "Blocked! Move not counted.";
         }
